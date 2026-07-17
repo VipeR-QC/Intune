@@ -95,6 +95,9 @@ param(
     [Parameter(Mandatory = $false,          HelpMessage = "Filter to exclude devicenames that starts with specific strings like ('Tbone', 'Desktop'). Default is blank")]
     [string[]]$ExcludedDeviceNames  = @(),
 
+    [Parameter(Mandatory = $false,          HelpMessage = "Filter to exclude devicenames that end with specific suffixes.")]
+    [string[]]$ExcludedDeviceSuffixes = @(),
+
     [Parameter(Mandatory = $false,          HelpMessage = "Filter to exclude specific accounts as primary owners for example enrollment accounts ('wds@tbone.se','install@tbone.se'). Default is blank")]
     [string[]]$ReplaceUserAccounts  = @(),
 
@@ -1660,20 +1663,25 @@ try {
             Write-Verbose "Retrieved $($AllDevices.Count) devices from Graph API"
             
             # Apply client-side name filters
-            if (($IncludedDeviceNames -and $IncludedDeviceNames.Count -gt 0) -or ($ExcludedDeviceNames -and $ExcludedDeviceNames.Count -gt 0)) {
+            if (($IncludedDeviceNames -and $IncludedDeviceNames.Count -gt 0) -or ($ExcludedDeviceNames -and $ExcludedDeviceNames.Count -gt 0) -or ($ExcludedDeviceSuffixes -and $ExcludedDeviceSuffixes.Count -gt 0)) {
                 [string]$IncludePattern = if ($IncludedDeviceNames -and $IncludedDeviceNames.Count -gt 0) {
                     '^(' + (($IncludedDeviceNames | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')'
                 } else { $null }
                 [string]$ExcludePattern = if ($ExcludedDeviceNames -and $ExcludedDeviceNames.Count -gt 0) {
                     '^(' + (($ExcludedDeviceNames | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')'
                 } else { $null }
+                [string]$excludeSuffixPattern = if ($ExcludedDeviceSuffixes -and $ExcludedDeviceSuffixes.Count -gt 0) {
+                    '(' + (($ExcludedDeviceSuffixes | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')$'
+                } else { $null }
                 $AllDevices = $AllDevices | Where-Object {
                     $IncludeMatch = if ($IncludePattern) { $_.deviceName -imatch $IncludePattern } else { $true }
                     $ExcludeMatch = if ($ExcludePattern) { $_.deviceName -notmatch $ExcludePattern } else { $true }
-                    $IncludeMatch -and $ExcludeMatch
+                    $excludeSuffixMatch = if ($excludeSuffixPattern) { $_.deviceName -notmatch $excludeSuffixPattern } else { $true }
+                    $IncludeMatch -and $ExcludeMatch -and $excludeSuffixMatch
                 }
                 if ($IncludePattern) { Write-Verbose "Applied inclusion filter for $($IncludedDeviceNames.Count) patterns" }
                 if ($ExcludePattern) { Write-Verbose "Applied exclusion filter for $($ExcludedDeviceNames.Count) patterns" }
+                if ($excludeSuffixPattern) { Write-Verbose "Applied exclusion filter (suffixes) for $($ExcludedDeviceSuffixes.Count) patterns" }
                 Write-Verbose "Remaining after filters: $($AllDevices.Count) devices"
             }
             if ($IncludedGroupRegex -and $IncludedGroupRegex.Count -gt 0) {
